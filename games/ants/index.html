@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Ant Farm | Game Collection</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <a href="../../index.html" class="back-button">← Back to Games</a>
+    <div class="game-container">
+        <div class="background-scene">
+            <div class="sky"></div>
+            <div class="hill hill-back"></div>
+            <div class="hill hill-front"></div>
+        </div>
+        <canvas id="game-canvas"></canvas>
+        <div class="overlay-ui">
+            <div class="top-bar">
+                <div class="left-controls">
+                    <div class="elements">
+                        <button class="element-btn selected" data-type="1">
+                            <span class="emoji">🏖️</span>
+                        </button>
+                        <button class="element-btn" data-type="2">
+                            <span class="emoji">💧</span>
+                        </button>
+                        <button class="element-btn" data-type="3">
+                            <span class="emoji">🪨</span>
+                        </button>
+                        <button id="ant-btn" class="tool-btn" title="Drop Ant">
+                            <span class="emoji">🐜</span>
+                        </button>
+                        <button class="element-btn" data-type="0">
+                            <span class="emoji">🧹</span>
+                        </button>
+                    </div>
+                    <div class="brush-control">
+                        <span class="brush-icon">🖌️</span>
+                        <input type="range" id="brush-size" min="1" max="10" value="3" orient="vertical">
+                    </div>
+                </div>
+                <button id="clear-btn">Clear</button>
+            </div>
+        </div>
+    </div>
+    <script src="game.js"></script>
+</body>
+</html>
