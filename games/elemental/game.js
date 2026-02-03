@@ -54,6 +54,7 @@ const TYPES = {
     POPCORN: 14,
     DYNAMITE: 15,
     LAVA: 16,
+    ANT_WALL: 17,
 };
 
 // Element colors
@@ -75,6 +76,7 @@ const COLORS = {
     [TYPES.POPCORN]: '#fffef0',
     [TYPES.DYNAMITE]: '#cc2200',
     [TYPES.LAVA]: '#ff4500',
+    [TYPES.ANT_WALL]: '#91643f',
 };
 
 // Flower color variations
@@ -100,6 +102,10 @@ let selectedType = TYPES.SAND;
 let brushSize = 3;
 let isDrawing = false;
 
+// Agent system
+let agentManager = null;
+let selectedAgentType = null; // null = drawing elements, 'ant'/'person'/'robot' = spawning agents
+
 // DOM elements
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
@@ -107,6 +113,7 @@ const brushSlider = document.getElementById('brush-size');
 const clearBtn = document.getElementById('clear-btn');
 const elementBtns = document.querySelectorAll('.element-btn');
 const dynamiteBtn = document.getElementById('dynamite-btn');
+const agentBtns = document.querySelectorAll('.agent-btn');
 
 // Tool mode: 'brush' or 'dynamite'
 let toolMode = 'brush';
@@ -161,6 +168,9 @@ function initGrid() {
     grid = new Uint8Array(WIDTH * HEIGHT);
     popcornCooldown = new Uint8Array(WIDTH * HEIGHT);
     dynamiteFuse = new Uint16Array(WIDTH * HEIGHT); // Use 16-bit for longer fuse times
+    if (agentManager) {
+        agentManager.clear();
+    }
 }
 
 // Create explosion at position
@@ -582,6 +592,25 @@ function updateParticle(x, y, updated) {
                 updated[getIndex(x - dir, y)] = 1;
             }
         }
+    } else if (type === TYPES.ANT_WALL) {
+        // Ant wall: solid tunnel lining created by ants
+        // Dissolves when exposed to water (like Sandboxels)
+        for (let dx = -1; dx <= 1; dx++) {
+            for (let dy = -1; dy <= 1; dy++) {
+                const neighbor = getCell(x + dx, y + dy);
+                if (neighbor === TYPES.WATER && Math.random() < 0.005) {
+                    // Dissolves into sand when wet
+                    setCell(x, y, TYPES.SAND);
+                    return;
+                }
+                // Can be burned by fire
+                if (neighbor === TYPES.FIRE && Math.random() < 0.02) {
+                    setCell(x, y, TYPES.FIRE);
+                    return;
+                }
+            }
+        }
+        // Otherwise, ant_wall is static (doesn't move)
     }
 }
 
@@ -698,12 +727,27 @@ function paint(clientX, clientY) {
     }
 }
 
+// Spawn agent at position
+function spawnAgent(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = WIDTH / rect.width;
+    const scaleY = HEIGHT / rect.height;
+    const x = (clientX - rect.left) * scaleX;
+    const y = (clientY - rect.top) * scaleY;
+
+    if (inBounds(Math.floor(x), Math.floor(y))) {
+        agentManager.spawn(selectedAgentType, x, y);
+    }
+}
+
 // Event handlers
 function handlePointerDown(e) {
     isDrawing = true;
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    if (toolMode === 'dynamite') {
+    if (selectedAgentType) {
+        spawnAgent(clientX, clientY);
+    } else if (toolMode === 'dynamite') {
         dropDynamite(clientX, clientY);
     } else {
         paint(clientX, clientY);
@@ -715,8 +759,8 @@ function handlePointerMove(e) {
     if (!isDrawing) return;
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    // Dynamite only drops on click, not drag
-    if (toolMode === 'brush') {
+    // Agents and dynamite only spawn on click, not drag
+    if (!selectedAgentType && toolMode === 'brush') {
         paint(clientX, clientY);
     }
     e.preventDefault();
@@ -740,11 +784,13 @@ canvas.addEventListener('touchend', handlePointerUp);
 elementBtns.forEach(btn => {
     btn.addEventListener('click', () => {
         elementBtns.forEach(b => b.classList.remove('selected'));
+        agentBtns.forEach(b => b.classList.remove('selected'));
         btn.classList.add('selected');
         selectedType = parseInt(btn.dataset.type);
         // Switch back to brush mode when selecting an element
         toolMode = 'brush';
         dynamiteBtn.classList.remove('active');
+        selectedAgentType = null;
     });
 });
 
@@ -758,9 +804,31 @@ dynamiteBtn.addEventListener('click', () => {
         // Toggle on - dynamite mode
         toolMode = 'dynamite';
         dynamiteBtn.classList.add('active');
-        // Deselect element buttons visually
+        // Deselect element and agent buttons visually
         elementBtns.forEach(b => b.classList.remove('selected'));
+        agentBtns.forEach(b => b.classList.remove('selected'));
+        selectedAgentType = null;
     }
+});
+
+// Agent type selection
+agentBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+        const agentType = btn.dataset.agent;
+        if (selectedAgentType === agentType) {
+            // Toggle off - go back to last element
+            selectedAgentType = null;
+            btn.classList.remove('selected');
+        } else {
+            // Select this agent type
+            agentBtns.forEach(b => b.classList.remove('selected'));
+            elementBtns.forEach(b => b.classList.remove('selected'));
+            dynamiteBtn.classList.remove('active');
+            btn.classList.add('selected');
+            selectedAgentType = agentType;
+            toolMode = 'brush';
+        }
+    });
 });
 
 // Brush size
@@ -774,10 +842,13 @@ clearBtn.addEventListener('click', initGrid);
 // Main game loop
 function gameLoop() {
     simulate();
+    agentManager.update(getCell, setCell, inBounds);
     render();
+    agentManager.draw(ctx);
     requestAnimationFrame(gameLoop);
 }
 
 // Start the game
+agentManager = new AgentManager();
 initGrid();
 gameLoop();
