@@ -54,6 +54,8 @@ const TYPES = {
     POPCORN: 14,
     DYNAMITE: 15,
     LAVA: 16,
+    GEM: 17,
+    METAL_FILINGS: 18,
 };
 
 // Element colors
@@ -75,6 +77,8 @@ const COLORS = {
     [TYPES.POPCORN]: '#fffef0',
     [TYPES.DYNAMITE]: '#cc2200',
     [TYPES.LAVA]: '#ff4500',
+    [TYPES.GEM]: '#4dd0e1',
+    [TYPES.METAL_FILINGS]: '#5c5c5c',
 };
 
 // Flower color variations
@@ -92,6 +96,15 @@ const POPCORN_COLORS = ['#fffef0', '#fff8dc', '#faf0e6', '#fffff0'];
 // Lava color variations (orange/red glowing)
 const LAVA_COLORS = ['#ff4500', '#ff6600', '#ff3300', '#ff5500', '#cc3300'];
 
+// Gem color variations (diamond/teal like 💎 emoji: faceted cyan with highlights)
+const GEM_COLORS = ['#4dd0e1', '#80deea', '#b2ebf2', '#26c6da', '#00bcd4', '#e0f7fa', '#ffffff'];
+
+// Metal filings color variations (gray/silver)
+const FILING_COLORS = ['#5c5c5c', '#6a6a6a', '#4e4e4e', '#787878'];
+
+// Magnet attraction range (cells)
+const MAGNET_RANGE = 28;
+
 // Game state
 let grid = null;
 let popcornCooldown = null; // Tracks freshly popped popcorn immunity frames
@@ -107,9 +120,11 @@ const brushSlider = document.getElementById('brush-size');
 const clearBtn = document.getElementById('clear-btn');
 const elementBtns = document.querySelectorAll('.element-btn');
 const dynamiteBtn = document.getElementById('dynamite-btn');
+const magnetBtn = document.getElementById('magnet-btn');
 
-// Tool mode: 'brush' or 'dynamite'
+// Tool mode: 'brush', 'dynamite', or 'magnet'
 let toolMode = 'brush';
+let magnetPosition = null; // { x, y } in grid coords when magnet tool active
 
 // Set canvas size
 canvas.width = WIDTH;
@@ -582,6 +597,58 @@ function updateParticle(x, y, updated) {
                 updated[getIndex(x - dir, y)] = 1;
             }
         }
+    } else if (type === TYPES.GEM) {
+        // Gems convert touching elements into more gems
+        for (let dx = -1; dx <= 1; dx++) {
+            for (let dy = -1; dy <= 1; dy++) {
+                const neighbor = getCell(x + dx, y + dy);
+                if (neighbor !== TYPES.EMPTY && neighbor !== TYPES.GEM && Math.random() < 0.02) {
+                    setCell(x + dx, y + dy, TYPES.GEM);
+                }
+            }
+        }
+        // Gems fall like sand and sparkle brightly
+        if (isEmpty(x, y + 1) || isLiquid(below)) {
+            swap(x, y, x, y + 1);
+            updated[getIndex(x, y + 1)] = 1;
+        } else if (isEmpty(x + dir, y + 1) || isLiquid(getCell(x + dir, y + 1))) {
+            swap(x, y, x + dir, y + 1);
+            updated[getIndex(x + dir, y + 1)] = 1;
+        }
+    } else if (type === TYPES.METAL_FILINGS) {
+        // Metal filings: attracted to magnet when in range, otherwise fall like sand
+        if (magnetPosition) {
+            const dx = magnetPosition.x - x;
+            const dy = magnetPosition.y - y;
+            const distSq = dx * dx + dy * dy;
+            if (distSq > 0 && distSq <= MAGNET_RANGE * MAGNET_RANGE) {
+                // Move one cell toward magnet; prefer the axis with larger distance
+                const stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0;
+                const stepY = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+                const targets = [];
+                if (stepX !== 0) targets.push({ nx: x + stepX, ny: y });
+                if (stepY !== 0) targets.push({ nx: x, ny: y + stepY });
+                if (Math.abs(dx) >= Math.abs(dy) && stepX !== 0) {
+                    targets.reverse(); // try horizontal first if horizontal distance is larger
+                }
+                for (const t of targets) {
+                    const cell = getCell(t.nx, t.ny);
+                    if (isEmpty(t.nx, t.ny) || isLiquid(cell)) {
+                        swap(x, y, t.nx, t.ny);
+                        updated[getIndex(t.nx, t.ny)] = 1;
+                        return;
+                    }
+                }
+            }
+        }
+        // No magnet in range or couldn't move toward it: fall like sand
+        if (isEmpty(x, y + 1) || isLiquid(below)) {
+            swap(x, y, x, y + 1);
+            updated[getIndex(x, y + 1)] = 1;
+        } else if (isEmpty(x + dir, y + 1) || isLiquid(getCell(x + dir, y + 1))) {
+            swap(x, y, x + dir, y + 1);
+            updated[getIndex(x + dir, y + 1)] = 1;
+        }
     }
 }
 
@@ -640,6 +707,15 @@ function render() {
             } else if (type === TYPES.LAVA) {
                 // Lava glows and flickers
                 color = LAVA_COLORS[Math.floor(Math.random() * LAVA_COLORS.length)];
+            } else if (type === TYPES.GEM) {
+                // Diamond-like sparkle (match 💎 emoji: teal/cyan facets + white highlights)
+                if (Math.random() < 0.2) {
+                    color = '#ffffff'; // Bright facet highlight
+                } else {
+                    color = GEM_COLORS[Math.floor(Math.random() * GEM_COLORS.length)];
+                }
+            } else if (type === TYPES.METAL_FILINGS) {
+                color = FILING_COLORS[Math.floor((x * 7 + y * 11) % FILING_COLORS.length)];
             }
 
             // Parse hex color
@@ -657,6 +733,18 @@ function render() {
     }
 
     ctx.putImageData(imageData, 0, 0);
+}
+
+// Update magnet position from pointer (clamped to grid bounds)
+function updateMagnetPosition(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = WIDTH / rect.width;
+    const scaleY = HEIGHT / rect.height;
+    let x = Math.floor((clientX - rect.left) * scaleX);
+    let y = Math.floor((clientY - rect.top) * scaleY);
+    x = Math.max(0, Math.min(WIDTH - 1, x));
+    y = Math.max(0, Math.min(HEIGHT - 1, y));
+    magnetPosition = { x, y };
 }
 
 // Drop a single dynamite at position
@@ -703,7 +791,9 @@ function handlePointerDown(e) {
     isDrawing = true;
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    if (toolMode === 'dynamite') {
+    if (toolMode === 'magnet') {
+        updateMagnetPosition(clientX, clientY);
+    } else if (toolMode === 'dynamite') {
         dropDynamite(clientX, clientY);
     } else {
         paint(clientX, clientY);
@@ -712,11 +802,11 @@ function handlePointerDown(e) {
 }
 
 function handlePointerMove(e) {
-    if (!isDrawing) return;
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    // Dynamite only drops on click, not drag
-    if (toolMode === 'brush') {
+    if (toolMode === 'magnet') {
+        updateMagnetPosition(clientX, clientY);
+    } else if (isDrawing && toolMode === 'brush') {
         paint(clientX, clientY);
     }
     e.preventDefault();
@@ -745,6 +835,7 @@ elementBtns.forEach(btn => {
         // Switch back to brush mode when selecting an element
         toolMode = 'brush';
         dynamiteBtn.classList.remove('active');
+        if (magnetBtn) magnetBtn.classList.remove('active');
     });
 });
 
@@ -758,10 +849,27 @@ dynamiteBtn.addEventListener('click', () => {
         // Toggle on - dynamite mode
         toolMode = 'dynamite';
         dynamiteBtn.classList.add('active');
+        if (magnetBtn) magnetBtn.classList.remove('active');
         // Deselect element buttons visually
         elementBtns.forEach(b => b.classList.remove('selected'));
     }
 });
+
+// Magnet tool button
+if (magnetBtn) {
+    magnetBtn.addEventListener('click', () => {
+        if (toolMode === 'magnet') {
+            toolMode = 'brush';
+            magnetPosition = null;
+            magnetBtn.classList.remove('active');
+        } else {
+            toolMode = 'magnet';
+            magnetBtn.classList.add('active');
+            dynamiteBtn.classList.remove('active');
+            elementBtns.forEach(b => b.classList.remove('selected'));
+        }
+    });
+}
 
 // Brush size
 brushSlider.addEventListener('input', () => {

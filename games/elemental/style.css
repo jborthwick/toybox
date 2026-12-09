@@ -141,6 +141,8 @@ body {
 .element-btn[data-type="11"] { background: rgba(74, 74, 74, 0.9); }
 .element-btn[data-type="13"] { background: rgba(245, 215, 66, 0.9); }
 .element-btn[data-type="16"] { background: rgba(255, 69, 0, 0.9); }
+.element-btn[data-type="17"] { background: rgba(77, 208, 225, 0.9); }
+.element-btn[data-type="18"] { background: rgba(92, 92, 92, 0.9); }
 
 #clear-btn {
     padding: 12px 20px;
@@ -208,7 +210,7 @@ body {
     border: none;
 }
 
-/* Tool buttons (dynamite, etc.) */
+/* Tool buttons (dynamite, magnet, etc.) */
 .tool-btn {
     display: flex;
     align-items: center;
@@ -222,6 +224,14 @@ body {
     transition: all 0.2s;
     background: rgba(180, 60, 40, 0.9);
     pointer-events: auto;
+}
+
+#magnet-btn {
+    background: rgba(70, 100, 140, 0.9);
+}
+
+#magnet-btn:hover {
+    background: rgba(90, 120, 160, 0.95);
 }
 
 .tool-btn:hover {

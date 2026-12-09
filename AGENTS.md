@@ -59,6 +59,8 @@ The powder game has these elements and behaviors:
 - **Plant** - Grows upward when touching water, 20% chance to sprout flowers
 - **Flower** - Colorful, flammable, spawns from plants
 - **Ash** - Falls like sand, only left behind when fire burns wood/plants
+- **Metal filings** - Fall like sand; attracted toward the magnet tool cursor when in range
+- **Magnet tool** - Tool (not an element): cursor acts as a magnet; metal filings move toward it when in range
 
 ## Testing
 
